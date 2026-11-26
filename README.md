@@ -1,6 +1,6 @@
 # Activité Pratique N°5 — Agentic AI et MCP : LangChain et LangGraph
 
-Encadrant : Pr. Mohamed YOUSSFI — Réalisé par : Saad DIRI
+Réalisé par : Saad DIRI
 
 Le TP est découpé en **3 étapes** (un dossier et un commit par étape) :
 
