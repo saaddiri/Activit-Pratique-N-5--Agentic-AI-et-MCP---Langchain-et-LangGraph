@@ -18,14 +18,12 @@ Graphe :
 """
 import os
 from pathlib import Path
-from typing import Annotated, Literal, Sequence, TypedDict
+from typing import Annotated, Literal, NotRequired, Sequence, TypedDict
 
-from dotenv import load_dotenv
 from langchain.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 from langchain.tools import tool
 from langchain_community.document_loaders import DirectoryLoader, PyPDFDirectoryLoader, TextLoader
 from langchain_community.vectorstores import FAISS
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
@@ -33,10 +31,11 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(ROOT / ".env", override=True)
+import sys
+sys.path.insert(0, str(ROOT))
+from tp_models import get_embeddings, get_llm  # noqa: E402  (modèles configurés dans .env)
 
 KB_DIR = Path(os.getenv("KB_DIR", ROOT / "knowledge_base"))
-MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
 MAX_REWRITES = 2
 
 # ---------------------------------------------------------------- 1) Indexation
@@ -51,7 +50,7 @@ def _load_documents():
 
 
 _chunks = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=150).split_documents(_load_documents())
-_vectorstore = FAISS.from_documents(_chunks, OpenAIEmbeddings(model="text-embedding-3-small"))
+_vectorstore = FAISS.from_documents(_chunks, get_embeddings())
 _retriever = _vectorstore.as_retriever(search_kwargs={"k": 4})
 
 
@@ -66,18 +65,22 @@ def retrieve_documents(query: str) -> str:
 
 
 tools = [retrieve_documents]
-llm = ChatOpenAI(model=MODEL, temperature=0)
+llm = get_llm()
 
 
 # ---------------------------------------------------------------- 3) État
 class RagState(TypedDict):
     messages: Annotated[Sequence[AnyMessage], add_messages]
-    rewrites: int
+    rewrites: NotRequired[int]  # optionnel : Studio peut l'omettre
 
 
-def _last_question(state: RagState) -> str:
+REWRITE_TAG = "reformulation"
+
+
+def _last_question(state: RagState, original: bool = False) -> str:
+    """Dernière question ; avec original=True, ignore les reformulations internes du graphe."""
     for m in reversed(state["messages"]):
-        if isinstance(m, HumanMessage):
+        if isinstance(m, HumanMessage) and not (original and m.name == REWRITE_TAG):
             return m.content
     return ""
 
@@ -85,8 +88,10 @@ def _last_question(state: RagState) -> str:
 # ---------------------------------------------------------------- 4) Nœuds
 SYSTEM = SystemMessage(
     "Tu es l'assistant d'un cours d'Agentic AI (LangChain, LangGraph, MCP). "
-    "Pour toute question technique, appelle le tool retrieve_documents. "
-    "Pour une salutation ou une question sur la conversation elle-même, réponds directement."
+    "Règle stricte : pour TOUTE question (technique ou non), tu DOIS appeler le tool retrieve_documents "
+    "avant de répondre ; ne réponds jamais de mémoire. "
+    "Seules exceptions, où tu réponds directement : une salutation, un remerciement, "
+    "ou une question sur la conversation elle-même (ex: 'quel est mon nom ?')."
 )
 
 
@@ -102,11 +107,11 @@ class GradeDocuments(BaseModel):
 
 def grade_documents(state: RagState) -> Literal["generate_answer", "rewrite_question"]:
     """Arête conditionnelle : les documents récupérés répondent-ils à la question ?"""
-    if state.get("rewrites", 0) >= MAX_REWRITES:
+    if (state.get("rewrites") or 0) >= MAX_REWRITES:
         return "generate_answer"
     question = _last_question(state)
     context = state["messages"][-1].content
-    grade = llm.with_structured_output(GradeDocuments).invoke(
+    grade = llm.with_structured_output(GradeDocuments, method="json_schema").invoke(
         f"Tu évalues la pertinence d'extraits de documents pour une question.\n"
         f"Question : {question}\n\nExtraits :\n{context}\n\n"
         "Les extraits contiennent-ils des informations utiles pour répondre ? Réponds 'oui' ou 'non'."
@@ -115,21 +120,23 @@ def grade_documents(state: RagState) -> Literal["generate_answer", "rewrite_ques
 
 
 def rewrite_question(state: RagState):
-    question = _last_question(state)
+    question = _last_question(state, original=True)
     better = llm.invoke(
-        "Reformule cette question pour améliorer une recherche sémantique dans une base de documents "
-        f"techniques sur LangChain / LangGraph / MCP. Retourne uniquement la question reformulée.\n\n{question}"
+        "Reformule cette question avec d'autres mots-clés pour améliorer une recherche sémantique, "
+        "SANS changer son sens ni son sujet. Retourne uniquement la question reformulée.\n\n"
+        f"{question}"
     ).content
-    return {"messages": [HumanMessage(better)], "rewrites": state.get("rewrites", 0) + 1}
+    return {"messages": [HumanMessage(better, name=REWRITE_TAG)], "rewrites": (state.get("rewrites") or 0) + 1}
 
 
 def generate_answer(state: RagState):
-    question = _last_question(state)
+    question = _last_question(state, original=True)
     context = state["messages"][-1].content
     answer = llm.invoke(
         "Tu es un assistant pédagogique. Réponds à la question uniquement à partir du contexte, "
         "de façon claire et concise, et cite les sources entre crochets (ex: [02_langgraph.md]). "
-        "Si le contexte ne permet pas de répondre, dis-le.\n\n"
+        "N'ajoute aucune information absente du contexte. Si le contexte ne permet pas de répondre, réponds "
+        "exactement : \"Je ne sais pas, cette information n'est pas dans la base de connaissances.\"\n\n"
         f"Question : {question}\n\nContexte :\n{context}"
     )
     return {"messages": [AIMessage(answer.content)], "rewrites": 0}

@@ -53,6 +53,8 @@ On choisit le graphe `agentic_rag` et on envoie par exemple
 `{"messages": [{"role": "user", "content": "Quels sont les transports MCP ?"}]}`.
 Studio affiche le passage par chaque nœud et l'état après chaque étape.
 
+![LangGraph Studio](captures/studio.png)
+
 ### Interface Streamlit
 
 ```bash
@@ -62,3 +64,5 @@ streamlit run app_streamlit.py
 
 L'interface garde la mémoire de la conversation (un `thread_id` par session), montre les étapes du graphe
 (requête de recherche, nombre d'extraits, reformulations) et affiche le graphe dans la barre latérale.
+
+![Interface Streamlit](captures/streamlit.png)
