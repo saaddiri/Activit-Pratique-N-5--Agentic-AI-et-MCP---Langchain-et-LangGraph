@@ -5,6 +5,8 @@ ipython
 # Partie A - LangChain
 langchain>=1.0
 langchain-openai>=1.0
+langchain-groq>=1.0
+fastembed>=0.5
 langchain-community>=0.4
 langchain-text-splitters>=1.0
 langchain-experimental>=0.4

@@ -11,7 +11,7 @@ La base de connaissances indexée se trouve dans [`../knowledge_base`](../knowle
 
 ```bash
 pip install -r ../requirements.txt
-cp ../.env.example ../.env   # renseigner OPENAI_API_KEY et TAVILY_API_KEY
+cp ../.env.example ../.env   # renseigner GROQ_API_KEY (et TAVILY_API_KEY)
 jupyter notebook 01_agent_langchain.ipynb
 python 02_agentic_rag_chatbot.py
 ```

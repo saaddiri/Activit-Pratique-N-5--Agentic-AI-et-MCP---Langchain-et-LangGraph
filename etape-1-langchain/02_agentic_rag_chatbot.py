@@ -9,23 +9,21 @@ Usage :
     python 02_agentic_rag_chatbot.py
     > Question : C'est quoi le transport streamable-http ?
 """
-import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage
 from langchain.tools import tool
 from langchain_community.document_loaders import DirectoryLoader, PyPDFDirectoryLoader, TextLoader
 from langchain_community.vectorstores import FAISS
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langgraph.checkpoint.memory import InMemorySaver
 
-load_dotenv(override=True)
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tp_models import get_embeddings, get_llm  # noqa: E402  (modèles configurés dans .env)
 
 KB_DIR = Path(__file__).resolve().parent.parent / "knowledge_base"
-MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
 
 
 # 1) Ingestion : chargement des documents (.md/.txt et .pdf) + découpage en chunks
@@ -45,7 +43,7 @@ def build_vectorstore():
     chunks = splitter.split_documents(docs)
     print(f"{len(docs)} documents -> {len(chunks)} chunks indexés")
     # 2) Embeddings + base vectorielle FAISS
-    return FAISS.from_documents(chunks, OpenAIEmbeddings(model="text-embedding-3-small"))
+    return FAISS.from_documents(chunks, get_embeddings())
 
 
 vectorstore = build_vectorstore()
@@ -70,12 +68,13 @@ SYSTEM_PROMPT = """Tu es un assistant pédagogique pour un cours d'Agentic AI.
 - Pour toute question technique, utilise d'abord le tool kb_search (tu peux l'appeler plusieurs fois
   avec des requêtes reformulées si le premier résultat ne suffit pas).
 - Réponds uniquement à partir des extraits trouvés et cite les sources entre crochets, ex: [03_mcp.md].
-- Si l'information n'est pas dans la base, réponds : "Je ne sais pas, cette information n'est pas dans la base de connaissances."
+- Si l'information n'est pas dans la base (y compris pour une question de culture générale hors du cours),
+  n'utilise pas tes connaissances : réponds "Je ne sais pas, cette information n'est pas dans la base de connaissances."
 - Pour les salutations ou les questions sur la conversation, réponds directement sans tool."""
 
 # 4) Agent + mémoire conversationnelle => chatbot
 chatbot = create_agent(
-    model=ChatOpenAI(model=MODEL, temperature=0),
+    model=get_llm(),
     tools=[kb_search],
     system_prompt=SYSTEM_PROMPT,
     checkpointer=InMemorySaver(),
@@ -91,8 +90,10 @@ def main():
             break
         if not question:
             continue
+        before = len(chatbot.get_state(config).values.get("messages", []))
         result = chatbot.invoke({"messages": [HumanMessage(question)]}, config=config)
-        tool_calls = [tc["args"] for m in result["messages"][-6:] for tc in getattr(m, "tool_calls", [])]
+        new_messages = result["messages"][before:]
+        tool_calls = [tc["args"] for m in new_messages for tc in getattr(m, "tool_calls", [])]
         if tool_calls:
             print(f"   (recherches effectuées : {tool_calls})")
         print(f"\nAssistant : {result['messages'][-1].content}")

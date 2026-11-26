@@ -18,8 +18,17 @@ Le TP est découpé en **3 étapes** (un dossier et un commit par étape) :
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (source .venv/bin/activate sous Linux/Mac)
 pip install -r requirements.txt
-copy .env.example .env          # puis renseigner OPENAI_API_KEY (et TAVILY_API_KEY)
+copy .env.example .env          # puis renseigner GROQ_API_KEY (et TAVILY_API_KEY)
 ```
+
+### Choix du modèle
+
+Les modèles sont centralisés dans [`tp_models.py`](tp_models.py) et choisis dans `.env` (format `fournisseur:modèle`) :
+
+- par défaut **Groq (gratuit)** : `groq:openai/gpt-oss-120b` (agents), `groq:openai/gpt-oss-20b` (petit modèle),
+  `groq:qwen/qwen3.8-27b` (vision) et des embeddings **locaux** FastEmbed (multilingue, sans clé API) ;
+- pour **OpenAI** : `LLM_MODEL=openai:gpt-4o-mini`, `VISION_MODEL=openai:gpt-4o-mini`,
+  `EMBEDDINGS_MODEL=openai:text-embedding-3-small` (voir `.env.example`).
 
 Prérequis supplémentaires : Node.js (pour `npx @modelcontextprotocol/inspector`) et N8N (Docker ou `npx n8n`).
 
@@ -47,5 +56,5 @@ python etape-3-mcp-et-synthese/synthese-sav/orchestrateur.py
 
 ## Stack
 
-LangChain 1.x (`create_agent`, middlewares) · LangGraph 1.x · OpenAI (`gpt-4o-mini`, `text-embedding-3-small`) ·
+LangChain 1.x (`create_agent`, middlewares) · LangGraph 1.x · Groq (gpt-oss, Qwen vision) ou OpenAI · FastEmbed ·
 FAISS · ChromaDB · PyMuPDF · MCP Python SDK (FastMCP, Streamable HTTP) · langchain-mcp-adapters · Streamlit · N8N
