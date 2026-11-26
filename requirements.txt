@@ -1,0 +1,25 @@
+python-dotenv>=1.0
+ipykernel
+ipython
+
+# Partie A - LangChain
+langchain>=1.0
+langchain-openai>=1.0
+langchain-community>=0.4
+langchain-text-splitters>=1.0
+langchain-experimental>=0.4
+langchain-tavily>=0.2
+ddgs>=9.0
+faiss-cpu>=1.8
+
+# Partie B - LangGraph
+langgraph>=1.0
+langgraph-cli[inmem]>=0.4
+streamlit>=1.40
+
+# Partie C - MCP
+mcp[cli]>=1.20
+langchain-mcp-adapters>=0.2
+pillow>=10
+pymupdf>=1.24
+langchain-chroma>=0.2

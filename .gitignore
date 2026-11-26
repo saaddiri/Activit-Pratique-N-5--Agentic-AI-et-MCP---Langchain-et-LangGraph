@@ -1,0 +1,12 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.langgraph_api/
+faiss_index/
+chroma_db/
+doc.txt
+.DS_Store
+etape-3-mcp-et-synthese/synthese-sav/data/figures/
