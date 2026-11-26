@@ -25,22 +25,20 @@ import sys
 from pathlib import Path
 from typing import Annotated, Literal, Optional, TypedDict
 
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 
 from outils_garantie import consulter_garantie
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tp_models import get_llm  # noqa: E402  (modèles configurés dans .env)
 
-MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
 MCP_RAG_URL = os.getenv("MCP_RAG_URL", "http://localhost:23001/mcp")
-llm = ChatOpenAI(model=MODEL, temperature=0)
+llm = get_llm()
 
 
 # ================================================================== état partagé
@@ -60,7 +58,9 @@ class Analyse(BaseModel):
         description="documentation : dépannage / question technique / pictogramme / photo d'écran ; "
                     "garantie : vérification de la garantie d'un appareil à partir d'un numéro de série")
     image_ref: Optional[str] = Field(None, description="référence de la photo jointe, ex: img_px200_01, sinon null")
-    numero_serie: Optional[str] = Field(None, description="numéro de série mentionné, ex: PX200-0042, sinon null")
+    numero_serie: Optional[str] = Field(
+        None, description="numéro de série explicitement donné par le client, au format MODELE-NNNN "
+                          "(ex: PX200-0042). Le nom d'un modèle (ex: PX-200) n'est PAS un numéro de série : null")
 
 
 def _question(state: SAVState) -> str:
@@ -71,7 +71,7 @@ def orchestrateur(state: SAVState) -> dict:
     if state.get("reponse_finale"):
         print(f"[orchestrateur] réponse finale reçue de {state['agent']} -> FIN")
         return {}
-    analyse = llm.with_structured_output(Analyse).invoke(
+    analyse = llm.with_structured_output(Analyse, method="json_schema").invoke(
         "Tu es l'orchestrateur du service après-vente. Classe la demande dans UNE seule catégorie et extrais "
         f"les références utiles.\n\nDemande : {_question(state)}"
     )
@@ -93,7 +93,8 @@ mcp_client = MultiServerMCPClient({"sav_rag": {"transport": "streamable_http", "
 
 PROMPT_DOC = """Tu es l'agent documentaire du SAV. Pour toute demande de dépannage, appelle le tool rag_multimodal
 avec la question du client et, si elle existe, la référence de la photo (image_ref).
-Transmets ensuite au client la réponse obtenue, sans la modifier sur le fond, en conservant la section Sources."""
+Ta réponse finale doit être EXACTEMENT le texte renvoyé par rag_multimodal, recopié mot pour mot,
+sans rien ajouter, retirer ni reformuler (y compris la section Sources)."""
 
 
 async def agent_documentaire(state: SAVState) -> dict:
@@ -110,7 +111,7 @@ async def agent_documentaire(state: SAVState) -> dict:
 # ================================================================== agent garantie (tool local)
 PROMPT_GARANTIE = """Tu es l'agent garantie du SAV. Utilise le tool consulter_garantie avec le numéro de série
 du client, puis réponds clairement : modèle, date d'achat, date de fin de garantie, statut (sous garantie ou non)
-et nombre de jours restants. Si le numéro est inconnu ou absent, demande au client de le vérifier
+et nombre de jours restants à la date de vérification (champ date_verification). Si le numéro est inconnu ou absent, demande au client de le vérifier
 (étiquette au dos de l'appareil)."""
 
 garantie_agent = create_agent(model=llm, tools=[consulter_garantie], system_prompt=PROMPT_GARANTIE)

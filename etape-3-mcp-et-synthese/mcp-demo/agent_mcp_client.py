@@ -9,14 +9,14 @@ import asyncio
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
+import sys  # noqa: E402,I001
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tp_models import get_llm  # noqa: E402  (modèles configurés dans .env)
 
 mcp_client = MultiServerMCPClient(
     {
@@ -34,7 +34,7 @@ async def main():
     print("Tools MCP disponibles :", [t.name for t in tools])
 
     agent = create_agent(
-        model=ChatOpenAI(model=os.getenv("LLM_MODEL", "gpt-4o-mini"), temperature=0),
+        model=get_llm(),
         tools=tools,
         system_prompt="Réponds à la question de l'utilisateur en utilisant les tools fournis.",
         checkpointer=InMemorySaver(),

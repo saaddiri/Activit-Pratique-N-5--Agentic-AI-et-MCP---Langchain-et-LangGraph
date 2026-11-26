@@ -47,7 +47,7 @@ graph TD
    - `rechercher_passages` : retrouve la signification et la procédure (bourrage papier, section 2) ;
    - rédige une réponse avec une section **Sources** (`[manuel_PX-200.pdf p.1]`, `[Figure 2 - … p.2]`).
    - Indexation : texte des pages découpé en chunks + images extraites des PDF (PyMuPDF), chacune indexée avec
-     sa légende « Figure N - … » et une description générée par le LLM vision, métadonnées `type`, `page`,
+     sa légende « Figure N - … » et une description générée par le modèle vision (Qwen via Groq, ou GPT-4o-mini), métadonnées `type`, `page`,
      `appareil`, `image_path`.
 4. **Agent garantie** : agent (LLM + ToolNode) avec le tool local `consulter_garantie` qui lit le registre SQLite
    en lecture seule (`file:...?mode=ro`) et calcule la date de fin et le statut de la garantie.
@@ -72,32 +72,11 @@ Test du serveur MCP avec l'inspector : `npx @modelcontextprotocol/inspector` →
 
 LangGraph Studio : `langgraph dev` dans ce dossier (le serveur MCP doit tourner), graphe `sav_orchestrateur`.
 
-## Exemples attendus
+## Résultats obtenus
 
-**Exemple 1 — Assistance documentaire**
+Sortie complète des deux exemples de l'énoncé : [`resultats_exemples.md`](resultats_exemples.md).
 
-> « Mon imprimante PX-200 affiche un voyant clignotant. Que signifie le pictogramme sur la photo jointe ? »
-> La photo est fournie sous la référence img_px200_01.
-
-```
-[orchestrateur] catégorie = documentation -> agent_documentaire (image_ref=img_px200_01, numero_serie=None)
-[orchestrateur] réponse finale reçue de agent_documentaire -> FIN
-Catégorie : documentation  ·  Agent : agent_documentaire
-```
-Réponse : le pictogramme est le **P2 (triangle rouge avec point d'exclamation)** = **bourrage papier**, suivi
-de la procédure (Stop, éteindre, retirer la feuille côté bac de sortie B, sinon ouvrir le capot arrière A,
-rallumer ; contacter le SAV avec le code E-02 si ça persiste), avec les sources (Figure 1 p.1, section 2 p.2,
-Figure 2 p.2).
-
-**Exemple 2 — Vérification de garantie**
-
-> « Est-ce que mon imprimante est encore sous garantie ? Son numéro de série est PX200-0042. »
-
-```
-[orchestrateur] catégorie = garantie -> agent_garantie (image_ref=None, numero_serie=PX200-0042)
-[tool] consulter_garantie(PX200-0042)
-[orchestrateur] réponse finale reçue de agent_garantie -> FIN
-Catégorie : garantie  ·  Agent : agent_garantie
-```
-Réponse : imprimante PX-200 achetée le 14/03/2025, garantie de 24 mois jusqu'au **14/03/2027** :
-**encore sous garantie** (108 jours restants au 26/11/2026).
+| Exemple | Catégorie | Agent | Résultat |
+|---|---|---|---|
+| 1 — « Que signifie le pictogramme sur la photo jointe ? » (`img_px200_01`) | documentation | agent_documentaire | Le LLM vision reconnaît le triangle rouge ; le RAG retrouve le pictogramme **P2 = bourrage papier** et la procédure du manuel (bac de sortie B, capot arrière A, code E-02), avec les sources `[manuel_PX-200.pdf p.1]`, `[p.2]`, `[Figure 2]` |
+| 2 — « Est-ce que mon imprimante est encore sous garantie ? » (`PX200-0042`) | garantie | agent_garantie | `consulter_garantie` → achat le 14/03/2025, fin le 14/03/2027, **sous garantie**, 108 jours restants au 26/11/2026 |

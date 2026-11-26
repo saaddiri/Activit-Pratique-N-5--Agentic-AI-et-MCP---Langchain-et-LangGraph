@@ -17,10 +17,11 @@ faiss-cpu>=1.8
 # Partie B - LangGraph
 langgraph>=1.0
 langgraph-cli[inmem]>=0.4
+langgraph-api<0.21          # dernière version compatible avec mcp 1.x
 streamlit>=1.40
 
 # Partie C - MCP
-mcp[cli]>=1.20
+mcp[cli]>=1.27,<2   # API FastMCP du cours (renommée dans mcp 2.x)
 langchain-mcp-adapters>=0.2
 pillow>=10
 pymupdf>=1.24

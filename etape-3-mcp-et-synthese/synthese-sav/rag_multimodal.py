@@ -17,30 +17,28 @@ Interrogation :
 import base64
 import os
 import re
-import shutil
 import sys
 from pathlib import Path
 
 import pymupdf
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage
 from langchain.tools import tool
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 HERE = Path(__file__).resolve().parent
-load_dotenv(HERE.parents[1] / ".env", override=True)
+sys.path.insert(0, str(HERE.parents[1]))
+from tp_models import get_embeddings, get_llm, get_vision_llm  # noqa: E402  (modèles configurés dans .env)
 
 DATA = HERE / "data"
 MANUELS, PHOTOS, FIGURES, CHROMA_DIR = DATA / "manuels", DATA / "photos", DATA / "figures", DATA / "chroma_db"
-MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")        # gpt-4o-mini accepte les images
 COLLECTION = "manuels_sav"
 
-llm = ChatOpenAI(model=MODEL, temperature=0)
-embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+llm = get_llm()
+vision_llm = get_vision_llm()      # modèle multimodal (texte + image)
+embeddings = get_embeddings()
 
 
 # ================================================================== vision
@@ -51,7 +49,7 @@ def decrire_image(path: Path, consigne: str) -> str:
         {"type": "text", "text": consigne},
         {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
     ])
-    return llm.invoke([msg]).content
+    return vision_llm.invoke([msg]).content
 
 
 def trouver_photo(image_ref: str) -> Path | None:
@@ -63,9 +61,15 @@ def trouver_photo(image_ref: str) -> Path | None:
 
 
 # ================================================================== indexation
-def indexer() -> Chroma:
-    if CHROMA_DIR.exists():
-        shutil.rmtree(CHROMA_DIR)
+def _ouvrir_chroma() -> Chroma:
+    return Chroma(collection_name=COLLECTION, embedding_function=embeddings, persist_directory=str(CHROMA_DIR))
+
+
+def indexer(store: Chroma | None = None) -> Chroma:
+    """(Ré)indexe les manuels. On vide la collection au lieu de supprimer le dossier :
+    sous Windows, le fichier SQLite de Chroma reste verrouillé tant qu'il est ouvert."""
+    store = store or _ouvrir_chroma()
+    store.reset_collection()
     FIGURES.mkdir(parents=True, exist_ok=True)
     splitter = RecursiveCharacterTextSplitter(chunk_size=700, chunk_overlap=120)
     docs: list[Document] = []
@@ -102,17 +106,17 @@ def indexer() -> Chroma:
                                   "image_path": img_path.relative_to(HERE).as_posix()},
                     ))
 
+    store.add_documents(docs)
     print(f"{len(docs)} documents indexés dans Chroma")
-    return Chroma.from_documents(docs, embeddings, collection_name=COLLECTION,
-                                 persist_directory=str(CHROMA_DIR))
+    return store
 
 
 def get_vectorstore() -> Chroma:
-    vs = Chroma(collection_name=COLLECTION, embedding_function=embeddings, persist_directory=str(CHROMA_DIR))
-    if not vs.get(limit=1)["ids"]:
+    store = _ouvrir_chroma()
+    if not store.get(limit=1)["ids"]:
         print("Base Chroma vide -> indexation des manuels...")
-        vs = indexer()
-    return vs
+        store = indexer(store)
+    return store
 
 
 _vs: Chroma | None = None
@@ -159,6 +163,8 @@ Méthode :
    pour identifier le pictogramme correspondant dans les manuels.
 2. Utilise rechercher_passages pour trouver la signification et la procédure de résolution.
 3. Rédige une réponse claire en français : signification du pictogramme / problème, puis étapes numérotées.
+   Les étapes doivent reprendre FIDÈLEMENT la procédure du manuel (mêmes actions, mêmes zones, mêmes repères
+   de figure, codes d'erreur) : n'ajoute aucune étape ni aucun conseil qui ne figure pas dans les passages.
 4. Termine par une section "Sources" listant chaque passage et figure utilisés au format
    [fichier p.N] ou [Figure N - ... - fichier p.N].
 N'invente rien : si les manuels ne contiennent pas l'information, dis-le."""

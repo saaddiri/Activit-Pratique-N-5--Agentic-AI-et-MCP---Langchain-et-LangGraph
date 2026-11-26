@@ -10,15 +10,14 @@ import sys
 from pathlib import Path
 from typing import Annotated, Sequence, TypedDict
 
-from dotenv import load_dotenv
 from langchain.messages import AnyMessage, HumanMessage, SystemMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tp_models import get_llm  # noqa: E402  (modèles configurés dans .env)
 
 
 class State(TypedDict):
@@ -30,7 +29,7 @@ async def build_graph():
         {"tp5": {"transport": "streamable_http", "url": os.getenv("MCP_URL", "http://localhost:23000/mcp")}}
     )
     tools = await client.get_tools()
-    llm = ChatOpenAI(model=os.getenv("LLM_MODEL", "gpt-4o-mini"), temperature=0).bind_tools(tools)
+    llm = get_llm().bind_tools(tools)
 
     async def assistant(state: State):
         system = SystemMessage("Utilise les tools MCP pour répondre.")

@@ -18,15 +18,15 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
 mcp = FastMCP(name="mcp-server-tp5", host="0.0.0.0", port=int(os.getenv("MCP_PORT", 23000)))
 
 EMPLOYEES = {
-    "mohamed": {"name": "Mohamed", "salary": 21000, "seniority": 12, "job": "Architecte logiciel"},
-    "saad": {"name": "Saad", "salary": 15000, "seniority": 2, "job": "Data Engineer"},
-    "yassine": {"name": "Yassine", "salary": 18000, "seniority": 6, "job": "DevOps"},
+    "mohamed": {"name": "Mohamed", "salary": 21000, "currency": "MAD", "seniority": 12, "job": "Architecte logiciel"},
+    "saad": {"name": "Saad", "salary": 15000, "currency": "MAD", "seniority": 2, "job": "Data Engineer"},
+    "yassine": {"name": "Yassine", "salary": 18000, "currency": "MAD", "seniority": 6, "job": "DevOps"},
 }
 
 
 @mcp.tool()
 def get_employee_infos(name: str) -> dict:
-    """Retourne les informations d'un employé (nom, salaire, ancienneté, poste) à partir de son prénom."""
+    """Retourne les informations d'un employé (nom, salaire mensuel en MAD, ancienneté, poste) à partir de son prénom."""
     return EMPLOYEES.get(name.strip().lower(), {"error": f"Aucun employé nommé {name}"})
 
 
